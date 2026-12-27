@@ -22,7 +22,7 @@ fun Ui.download(tracks: List<Track>, listId: String? = null, name: String? = nul
     if (todo.size < wanted.size) toast(string(R.string.upload_download_needs_sign_in))
     if (todo.isEmpty()) return
     val go = {
-        offline.download(todo, listId)
+        offline.download(todo, listId, name)
         // Off Wi-Fi with Wi-Fi only on (or on a network without internet) they wait: say so.
         val waiting = when (io.github.grapedjuice.ytmrs.player.Offline.waitingText(offline.notMet.value)) {
             null -> null
@@ -58,10 +58,10 @@ internal fun Ui.keepCovers(tracks: List<Track>) {
 }
 
 /** Downloads every song of a list, fetched first by [all] (a playlist's beyond what is loaded). */
-fun Ui.downloadAll(listId: String?, all: suspend () -> List<Track>?) {
+fun Ui.downloadAll(listId: String?, all: suspend () -> List<Track>?, name: String? = null) {
     scope.launch {
         val tracks = all()
-        if (tracks == null) toast(string(R.string.error_generic)) else download(tracks, listId)
+        if (tracks == null) toast(string(R.string.error_generic)) else download(tracks, listId, name)
     }
 }
 

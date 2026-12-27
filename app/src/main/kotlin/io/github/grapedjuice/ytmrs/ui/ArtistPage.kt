@@ -84,7 +84,38 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
     val ui = LocalUi.current
     val src = remember(route.id) { model.pages.artist(route.id) }
     val load by src.state.collectAsState()
-    val page = (load as? Load.Ready)?.value
+    val online by ui.offline.online.collectAsState()
+    val downloaded by ui.offline.index.entries.collectAsState()
+    val offline = OfflineLibrary.useLocal(load, online)
+    val remotePage = (load as? Load.Ready)?.value
+    val albumsTitle = stringResource(R.string.lib_albums)
+    val page = remotePage ?: remember(offline, downloaded, route.id, route.name, route.thumbs, albumsTitle) {
+        if (!offline) return@remember null
+        val tracks = OfflineLibrary.artistTracks(downloaded, route.id)
+        if (tracks.isEmpty()) return@remember null
+        val name = route.name?.takeIf { it.isNotBlank() } ?: tracks.firstNotNullOfOrNull { t -> t.artists.firstOrNull { it.id == route.id }?.name }.orEmpty()
+        val albums = OfflineLibrary.artistAlbumCards(downloaded, route.id)
+        val shelves = if (albums.isEmpty()) emptyList() else listOf(io.github.grapedjuice.ytmrs.innertube.ArtistShelf(io.github.grapedjuice.ytmrs.innertube.ArtistShelfKind.Albums, albumsTitle, albums, more = null))
+        ArtistPage(
+            id = route.id,
+            name = name,
+            banner = route.thumbs,
+            bannerUrl = route.thumbs.maxByOrNull { it.width }?.url,
+            description = null,
+            subscribers = null,
+            subscribersText = null,
+            monthlyAudience = null,
+            views = null,
+            channelId = route.id,
+            play = null,
+            shuffle = null,
+            radio = null,
+            topSongs = tracks,
+            topSongsMore = null,
+            shelves = shelves,
+            subscribed = false,
+        )
+    }
     val filter = LocalContentFilter.current
     val shown = remember(page, filter) { page?.let { filter.forArtist(it).artist(it) } }
     val arrival = rememberArrival(page != null)
@@ -126,7 +157,7 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
         Box(Modifier.fillMaxSize()) {
             PulledList(list, pull) {
                 item(key = "hero") {
-                    Hero(page, load is Load.Loading, arrival, name, route.thumbs, list, pull, shade, nameAnchor, playAnchor, onPhoto = { photoIn = true }, onPlay = play)
+                    Hero(page, page == null && load is Load.Loading, arrival, name, route.thumbs, list, pull, shade, nameAnchor, playAnchor, onPhoto = { photoIn = true }, onPlay = play)
                 }
                 when {
                     page != null -> artistBody(shown ?: page, latest, history, state.mediaId, ui, filter.forArtist(page), arrival)

@@ -153,8 +153,8 @@ private fun Ui.albumSaveAction(card: Card): Action? {
 /** Downloads a playlist's or album's every song, as its page's Download does. */
 private fun Ui.downloadCard(card: Card) {
     when (val t = card.target) {
-        is Target.Playlist -> downloadAll(t.id) { allTracksOf(t.id) }
-        is Target.Album -> downloadAll(t.id) { album(t.id)?.tracks }
+        is Target.Playlist -> downloadAll(t.id, { allTracksOf(t.id) }, card.title)
+        is Target.Album -> downloadAll(t.id, { album(t.id)?.tracks }, card.title)
         else -> {}
     }
 }

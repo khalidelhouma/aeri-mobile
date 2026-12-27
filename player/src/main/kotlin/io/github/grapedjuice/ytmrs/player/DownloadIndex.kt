@@ -37,6 +37,8 @@ data class Downloaded(
     val loudnessDb: Float? = null,
     /** The audio provider its file is from, by its id; null for YouTube's. */
     val from: String? = null,
+    /** The title of the playlist or show [listId], if known when downloaded. */
+    val listTitle: String? = null,
 ) {
     val id: String get() = track.id
 }
@@ -53,6 +55,7 @@ object DownloadsJson {
                 if (d.size > 0) put("size", d.size)
                 d.loudnessDb?.let { put("loudness", it) }
                 d.from?.let { put("from", it) }
+                d.listTitle?.let { put("listTitle", it) }
             }
         },
     )
@@ -67,13 +70,14 @@ object DownloadsJson {
             size = e["size"].long ?: 0,
             loudnessDb = e["loudness"].double?.toFloat(),
             from = e["from"].str,
+            listTitle = e["listTitle"].str,
         )
     }.distinctBy { it.id }.sortedByDescending { it.at }
 
     /** [list] with [d] in it (asked again: it keeps its place in time unless [d] is newer). */
     fun put(list: List<Downloaded>, d: Downloaded): List<Downloaded> {
         val old = list.firstOrNull { it.id == d.id }
-        val merged = if (old == null) d else d.copy(mime = d.mime ?: old.mime, size = if (d.size > 0) d.size else old.size, loudnessDb = d.loudnessDb ?: old.loudnessDb, listId = d.listId ?: old.listId, from = d.from ?: old.from)
+        val merged = if (old == null) d else d.copy(mime = d.mime ?: old.mime, size = if (d.size > 0) d.size else old.size, loudnessDb = d.loudnessDb ?: old.loudnessDb, listId = d.listId ?: old.listId, from = d.from ?: old.from, listTitle = d.listTitle ?: old.listTitle)
         return (listOf(merged) + list.filter { it.id != d.id }).sortedByDescending { it.at }
     }
 
@@ -126,7 +130,7 @@ class DownloadIndex(path: () -> File) {
         }
     }
 
-    fun add(track: Track, listId: String?, now: Long) = change { DownloadsJson.put(it, Downloaded(track, now, listId)) }
+    fun add(track: Track, listId: String?, now: Long, listTitle: String? = null) = change { DownloadsJson.put(it, Downloaded(track, now, listId, listTitle = listTitle)) }
 
     fun finish(id: String, mime: String, size: Long, loudnessDb: Float?, from: String? = null) =
         change { DownloadsJson.finish(it, id, mime, size, loudnessDb, from) }

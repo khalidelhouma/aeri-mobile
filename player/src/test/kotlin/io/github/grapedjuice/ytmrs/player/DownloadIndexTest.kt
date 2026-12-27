@@ -18,7 +18,7 @@ class DownloadIndexTest {
     @Test
     fun entriesComeBackAsTheyWereWritten() {
         val list = listOf(
-            Downloaded(song, at = 2_000, listId = "OLAK5uy_x", mime = "audio/webm", size = 4_000_000, loudnessDb = 2.5f),
+            Downloaded(song, at = 2_000, listId = "OLAK5uy_x", mime = "audio/webm", size = 4_000_000, loudnessDb = 2.5f, listTitle = "My List"),
             Downloaded(other, at = 1_000),
         )
         val back = DownloadsJson.decode(TrackJson.read(TrackJson.write(DownloadsJson.encode(list))))
@@ -26,6 +26,7 @@ class DownloadIndexTest {
         // Not finished yet: no file facts.
         assertEquals(0, back[1].size)
         assertNull(back[1].mime)
+        assertNull(back[1].listTitle)
     }
 
     @Test
@@ -36,10 +37,12 @@ class DownloadIndexTest {
         assertEquals(listOf("a1", "b2"), list.map { it.id })
         // The same song asked again (another album has it): once, and what its file is stays.
         list = DownloadsJson.finish(list, "b2", "audio/mp4", 3_000, -1f)
-        list = DownloadsJson.put(list, Downloaded(other, at = 3, listId = "PL1"))
+        list = DownloadsJson.put(list, Downloaded(other, at = 3, listId = "PL1", listTitle = "Playlist One"))
+        list = DownloadsJson.put(list, Downloaded(other, at = 4, listId = "PL1"))
         assertEquals(listOf("b2", "a1"), list.map { it.id })
         assertEquals(Triple("audio/mp4", 3_000L, -1f), list[0].let { Triple(it.mime, it.size, it.loudnessDb) })
         assertEquals("PL1", list[0].listId)
+        assertEquals("Playlist One", list[0].listTitle)
     }
 
     @Test

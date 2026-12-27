@@ -144,6 +144,10 @@ fun AlbumPage(entry: Entry, route: Route.Album, model: AppModel) {
     val minutes = page?.let { durationWords(it.durationSec) }
     val uploaded = io.github.grapedjuice.ytmrs.innertube.Uploads.isAlbum(route.id)
     val ui = LocalUi.current
+    val online by ui.offline.online.collectAsState()
+    val downloaded by ui.offline.index.entries.collectAsState()
+    val offline = OfflineLibrary.useLocal(load, online)
+    val offlineTracks = remember(offline, downloaded, route.id) { if (offline) OfflineLibrary.albumTracks(downloaded, route.id) else emptyList() }
     val remote by ui.library.remote.collectAsState()
     val saved = if (uploaded) null else ui.editor.saved(io.github.grapedjuice.ytmrs.innertube.Target.Album(route.id), remote)
     val c = page?.let { p ->
@@ -167,10 +171,31 @@ fun AlbumPage(entry: Entry, route: Route.Album, model: AppModel) {
             save = if (saved != null && p.playlistId != null) SaveToggle(saved) { ui.saveAlbum(route.id, p, !saved) } else null,
             pin = p.artists.joinToString(", ") { it.name }.let { by -> Card(p.title, by, p.thumbs, io.github.grapedjuice.ytmrs.innertube.Target.Album(route.id), round = false, links = p.artists, kind = p.kind, detail = by) },
         )
+    } ?: offlineTracks.takeIf { it.isNotEmpty() }?.let { tracks ->
+        val title = route.title?.takeIf { it.isNotBlank() } ?: tracks.first().album?.name.orEmpty()
+        val by = tracks.flatMap { it.artists }.distinctBy { it.id ?: it.name }
+        val thumbs = route.thumbs.ifEmpty { tracks.firstOrNull { it.thumbs.isNotEmpty() }?.thumbs.orEmpty() }
+        val meta = listOf(stringResource(R.string.kind_album), pluralString(R.plurals.songs_count, tracks.size, tracks.size)).joinToString(" · ")
+        Collection(
+            title = title,
+            thumbs = thumbs,
+            by = by,
+            meta = meta,
+            description = null,
+            tracks = tracks,
+            numbered = false,
+            more = emptyList(),
+            source = PlaySource(SourceKind.Album, title, route.id),
+            sortId = route.id,
+            radio = null,
+            shareUrl = null,
+            download = Downloadable(route.id) { tracks },
+        )
     }
+    val shownLoad: Load<*> = if (page == null && c != null) Load.Ready(Unit) else load
     CollectionScreen(
-        entry, route.title.orEmpty(), route.thumbs, c, load,
-        hasMore = false, failedMore = false, busy = false, onMore = {}, onRetry = { src.load() }, numbered = true,
+        entry, route.title.orEmpty(), route.thumbs, c, shownLoad,
+        hasMore = false, failedMore = false, busy = false, onMore = {}, onRetry = { src.load() }, numbered = page != null,
     )
 }
 
@@ -189,6 +214,10 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
     val minutes = paged?.takeIf { it.token == null }?.let { p -> p.items.sumOf { it.duration ?: 0 }.takeIf { it > 0 }?.let { durationWords(it) } }
     val playlistWord = stringResource(if (show) R.string.kind_podcast else R.string.kind_playlist)
     val ui = LocalUi.current
+    val online by ui.offline.online.collectAsState()
+    val downloaded by ui.offline.index.entries.collectAsState()
+    val offline = OfflineLibrary.useLocal(load, online)
+    val offlineTracks = remember(offline, downloaded, route.id) { if (offline) OfflineLibrary.playlistTracks(downloaded, route.id) else emptyList() }
     val remote by ui.library.remote.collectAsState()
     val signedIn = ui.library.signedIn
     // Whether this one is saved is read off them.
@@ -242,10 +271,34 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             save = saved?.let { sv -> SaveToggle(sv) { ui.savePlaylist(route.id, h.title, h.thumbs, h.owners.firstOrNull()?.name.orEmpty(), !sv) } },
             pin = h.owners.joinToString(", ") { it.name }.let { by -> Card(h.title, by, h.thumbs, io.github.grapedjuice.ytmrs.innertube.Target.Playlist(route.id), round = false, kind = if (show) ItemKind.Podcast else ItemKind.Playlist, detail = by) },
         )
+    } ?: offlineTracks.takeIf { it.isNotEmpty() }?.let { tracks ->
+        val title = route.title?.takeIf { it.isNotBlank() } ?: playlistWord
+        val meta = listOf(playlistWord, pluralString(if (episodes) R.plurals.episodes_count else R.plurals.songs_count, tracks.size, tracks.size)).joinToString(" · ")
+        val hasThumbs = route.thumbs.isNotEmpty()
+        Collection(
+            title = title,
+            thumbs = route.thumbs,
+            by = emptyList(),
+            meta = meta,
+            description = null,
+            tracks = tracks,
+            numbered = false,
+            more = emptyList(),
+            source = PlaySource(SourceKind.Playlist, title, route.id),
+            sortId = route.id,
+            radio = null,
+            episodes = episodes,
+            shareUrl = null,
+            art = if (!hasThumbs) ({ m -> CollageArt(tracks, m) }) else null,
+            artTop = if (!hasThumbs) remember(tracks) { collageTop(tracks) } else null,
+            download = Downloadable(route.id) { tracks },
+            tintFromSongs = hasThumbs,
+        )
     }
+    val shownLoad: Load<*> = if (paged == null && c != null) Load.Ready(Unit) else load
     CollectionScreen(
-        entry, route.title.orEmpty(), route.thumbs, c, load,
-        hasMore = paged?.token != null, failedMore = paged?.failed == true, busy = paged?.busy == true,
+        entry, route.title.orEmpty(), route.thumbs, c, shownLoad,
+        hasMore = paged != null && paged.token != null, failedMore = paged?.failed == true, busy = paged?.busy == true,
         onMore = { src.more() }, onRetry = { src.load() },
     )
 }
@@ -498,7 +551,7 @@ private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio
                 Action(Icons.User, ui.string(R.string.go_to_artist), part = MenuPart.Go) { routeFor(a)?.let { ui.go(it) } }
             },
             if (!c.episodes) Action(Icons.Radio, ui.string(R.string.start_radio), part = MenuPart.Go) { radio() } else null,
-            c.download?.let { d -> Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.downloadAll(d.listId, d.all) } },
+            c.download?.let { d -> Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.downloadAll(d.listId, d.all, c.title) } },
             selectAction(ui, any, select),
             c.pin?.let { ui.pinAction(it) },
             // Every song in the list's own order, however it is looked at now.
@@ -673,7 +726,7 @@ private fun DownloadButton(c: Collection, d: Downloadable) {
         when {
             p.active > 0 -> ui.cancelDownloads(p.ids)
             p.all -> ui.removeDownloads(p.ids, ui.string(R.string.remove_downloads_body, c.title))
-            else -> ui.downloadAll(d.listId, d.all)
+            else -> ui.downloadAll(d.listId, d.all, c.title)
         }
     }
     HeadButton(label, action, enabled = c.tracks.isNotEmpty(), tap) {

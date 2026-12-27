@@ -209,16 +209,16 @@ class Offline internal constructor(private val context: Context, private val ser
         main.postDelayed(poll, POLL_MS)
     }
 
-    /** Downloads [tracks] (once each, whatever list asks), as part of [listId] when given. */
+    /** Downloads [tracks] (once each, whatever list asks), as part of [listId] (named [listTitle]) when given. */
     @MainThread
-    fun download(tracks: List<Track>, listId: String? = null) {
+    fun download(tracks: List<Track>, listId: String? = null, listTitle: String? = null) {
         val format = services.playbackPrefs.downloadFormat.value
         val data = requestData(format, services.playbackPrefs.downloadQuality.value)
         val now = System.currentTimeMillis()
         tracks.distinctBy { it.id }.forEachIndexed { i, t ->
             if (_states.value[t.id]?.status == DownloadStatus.Done) return@forEachIndexed
             // Each a millisecond apart, so the list keeps its order newest first.
-            index.add(t, listId, now - i)
+            index.add(t, listId, now - i, listTitle)
             val request = DownloadRequest.Builder(t.id, ChunkedDataSource.uriFor(t.id))
                 .setCustomCacheKey(t.id)
                 .setData(data.toByteArray())
